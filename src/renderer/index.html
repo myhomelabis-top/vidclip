@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' file: blob:; img-src 'self' https: http: data: file:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <title>VidClip Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-icon-img" src="../../icon.png" alt="VidClip Studio" />
+        <div class="brand-text">
+          <span class="brand-name">VidClip Studio</span>
+        </div>
+      </div>
+
+      <div class="url-bar">
+        <input
+          id="urlInput"
+          type="text"
+          placeholder="Paste YouTube, Twitch, Vimeo, X, TikTok, or any video link..."
+          spellcheck="false"
+        />
+        <select id="downloadQuality" title="Download Quality">
+          <option value="1080" selected>1080p</option>
+          <option value="720">720p</option>
+          <option value="480">480p</option>
+          <option value="4320">Best</option>
+        </select>
+        <button id="btnLoadUrl" class="btn btn-primary">
+          <span>Download &amp; Load</span>
+        </button>
+        <button id="btnOpenLocal" class="btn btn-secondary" title="Open a local video file from your PC">
+          <span>Open File</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="studio">
+      <section class="stage-col">
+        <div class="preview-shell" id="dropZone">
+          <div class="empty-state" id="emptyState">
+            <div class="empty-hero">
+              <img class="empty-icon-img" src="../../icon.png" alt="VidClip Studio" />
+              <h1>Turn any link or video into crisp clips</h1>
+              <p>Paste a YouTube / Twitch / web link above, or drop a local video file right here.</p>
+              <div class="empty-features">
+                <div class="feat-chip">30s–60s Auto Highlights</div>
+                <div class="feat-chip">Most Replayed + Audio Peaks</div>
+                <div class="feat-chip">9:16 Shorts / 1:1 / Custom Size</div>
+                <div class="feat-chip">Target File Size Cap (8MB / 25MB+)</div>
+              </div>
+              <div class="empty-actions">
+                <button id="btnEmptyOpenLocal" class="btn btn-secondary">Browse Local Video</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="player-wrap hidden" id="playerWrap">
+            <div class="video-viewport" id="videoViewport">
+              <video id="videoEl" preload="metadata"></video>
+              <div class="crop-overlay hidden" id="cropOverlay">
+                <div class="crop-mask crop-mask-top" id="maskTop"></div>
+                <div class="crop-mask crop-mask-bottom" id="maskBottom"></div>
+                <div class="crop-mask crop-mask-left" id="maskLeft"></div>
+                <div class="crop-mask crop-mask-right" id="maskRight"></div>
+                <div class="crop-box" id="cropBox" title="Drag to reposition crop frame">
+                  <span class="crop-label" id="cropLabel">9:16 Crop — Drag to Pan</span>
+                  <div class="crop-grid"></div>
+                </div>
+              </div>
+              <div class="fit-badge hidden" id="fitBadge">9:16 Blur Background</div>
+              <div class="title-preview-layer hidden" id="titlePreviewLayer">
+                <div class="title-preview-pill" id="titlePreviewText"></div>
+              </div>
+              <div class="caption-preview-layer hidden" id="captionPreviewLayer">
+                <div class="caption-preview-text" id="captionPreviewText"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="busy-overlay hidden" id="busyOverlay">
+            <div class="busy-card">
+              <div class="busy-header">
+                <span class="spinner"></span>
+                <span id="busyTitle">Working...</span>
+              </div>
+              <p id="busyDetail" class="busy-detail"></p>
+              <div class="progress-track">
+                <div class="progress-fill" id="busyBar" style="width: 0%"></div>
+              </div>
+              <div class="busy-footer">
+                <span id="busyStats">0%</span>
+                <button id="btnCancelBusy" class="btn btn-danger btn-sm hidden">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport-bar">
+          <div class="transport-left">
+            <button id="btnPlayPause" class="icon-btn icon-btn-primary" title="Play / Pause (Space)" disabled>▶</button>
+            <button id="btnBack5" class="icon-btn" title="Back 5s (Shift+Left)" disabled>-5s</button>
+            <button id="btnBack1" class="icon-btn" title="Back 1s (Left)" disabled>-1s</button>
+            <button id="btnFwd1" class="icon-btn" title="Forward 1s (Right)" disabled>+1s</button>
+            <button id="btnFwd5" class="icon-btn" title="Forward 5s (Shift+Right)" disabled>+5s</button>
+            <div class="timecode">
+              <span id="curTime">0:00.0</span>
+              <span class="sep">/</span>
+              <span id="totTime">0:00.0</span>
+            </div>
+          </div>
+
+          <div class="transport-center">
+            <button id="btnSetIn" class="btn btn-sm btn-ghost" title="Set selected clip Start to playhead (I)" disabled>[ Set In</button>
+            <button id="btnSetOut" class="btn btn-sm btn-ghost" title="Set selected clip End to playhead (O)" disabled>Set Out ]</button>
+            <button id="btnAddClip" class="btn btn-sm btn-accent" title="Add new clip at playhead (N)" disabled>+ Add Clip</button>
+            <button id="btnAddCaptionQuick" class="btn btn-sm btn-ghost" title="Add caption at playhead (C)" disabled>+ Caption</button>
+            <label class="toggle-inline" title="Loop playback inside the selected clip">
+              <input type="checkbox" id="chkLoopClip" />
+              <span>Loop Clip</span>
+            </label>
+          </div>
+
+          <div class="transport-right">
+            <select id="playbackRate" title="Playback Speed">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2x</option>
+            </select>
+            <input id="volumeSlider" type="range" min="0" max="1" step="0.05" value="1" title="Volume" />
+          </div>
+        </div>
+
+        <div class="timeline-panel">
+          <div class="timeline-toolbar">
+            <div class="tl-meta">
+              <span id="videoTitleBadge" class="tl-title">No video loaded</span>
+              <span id="videoMetaBadge" class="tl-sub"></span>
+            </div>
+            <div class="tl-actions">
+              <span class="legend-item"><i class="dot dot-audio"></i>Audio Energy</span>
+              <span class="legend-item hidden" id="legendHeatmap"><i class="dot dot-heat"></i>Most Replayed</span>
+              <label class="zoom-wrap">
+                <span>Zoom</span>
+                <input id="timelineZoom" type="range" min="1" max="8" step="0.25" value="1" />
+              </label>
+              <button id="btnClearClips" class="btn btn-sm btn-ghost" disabled>Clear Clips</button>
+            </div>
+          </div>
+
+          <div class="timeline-scroll" id="timelineScroll">
+            <div class="timeline-inner" id="timelineInner">
+              <canvas id="timelineCanvas"></canvas>
+              <div class="clips-track" id="clipsTrack"></div>
+              <div class="playhead" id="playhead">
+                <div class="playhead-cap"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="inspector">
+        <nav class="tabs">
+          <button class="tab active" data-tab="autoclip">Auto</button>
+          <button class="tab" data-tab="size">Size</button>
+          <button class="tab" data-tab="captions">
+            Captions <span id="captionCountBadge" class="badge">0</span>
+          </button>
+          <button class="tab" data-tab="export">
+            Clips <span id="clipCountBadge" class="badge">0</span>
+          </button>
+          <button class="tab" data-tab="publish">Publish</button>
+        </nav>
+
+        <div class="tab-pane active" id="tab-autoclip">
+          <div class="panel-section">
+            <label class="section-label">Detection Mode</label>
+            <div class="mode-grid" id="modeGrid">
+              <button class="mode-card active" data-mode="auto">
+                <div class="mode-title">Auto Best</div>
+                <div class="mode-desc">Most Replayed + Audio Hype</div>
+              </button>
+              <button class="mode-card" data-mode="audio">
+                <div class="mode-title">Audio Peaks</div>
+                <div class="mode-desc">Loudest laughs, plays &amp; drops</div>
+              </button>
+              <button class="mode-card" data-mode="heatmap">
+                <div class="mode-title">Most Replayed</div>
+                <div class="mode-desc" id="heatmapAvailText">YouTube heatmap peaks</div>
+              </button>
+              <button class="mode-card" data-mode="even">
+                <div class="mode-title">Even Split</div>
+                <div class="mode-desc">Back-to-back sequential clips</div>
+              </button>
+              <button class="mode-card" data-mode="scenes">
+                <div class="mode-title">Scene Cuts</div>
+                <div class="mode-desc">Group visual shot changes</div>
+              </button>
+              <button class="mode-card" data-mode="chapters">
+                <div class="mode-title">Chapters</div>
+                <div class="mode-desc" id="chaptersAvailText">YouTube chapter markers</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <label class="section-label">Clip Length</label>
+            <div class="preset-row" id="durationPresets">
+              <button class="chip" data-min="15" data-target="25" data-max="30">15–30s</button>
+              <button class="chip active" data-min="30" data-target="45" data-max="60">30–60s</button>
+              <button class="chip" data-min="45" data-target="55" data-max="60">45–60s</button>
+              <button class="chip" data-min="60" data-target="75" data-max="90">60–90s</button>
+            </div>
+            <div class="grid-3 mt-8">
+              <div class="field">
+                <label for="minDur">Min (s)</label>
+                <input id="minDur" type="number" min="3" max="600" value="30" />
+              </div>
+              <div class="field">
+                <label for="targetDur">Target (s)</label>
+                <input id="targetDur" type="number" min="3" max="600" value="45" />
+              </div>
+              <div class="field">
+                <label for="maxDur">Max (s)</label>
+                <input id="maxDur" type="number" min="5" max="600" value="60" />
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="grid-2">
+              <div class="field">
+                <label for="maxClips">Max Clips <span class="hint">(0 = all)</span></label>
+                <input id="maxClips" type="number" min="0" max="100" value="8" />
+              </div>
+              <div class="field">
+                <label for="sceneThreshold">Scene Sensitivity</label>
+                <input id="sceneThreshold" type="number" min="0.1" max="0.8" step="0.05" value="0.32" />
+              </div>
+            </div>
+            <label class="checkbox-row mt-8">
+              <input type="checkbox" id="snapToSilence" checked />
+              <span>Snap cuts to natural silence pauses (don't cut mid-sentence)</span>
+            </label>
+          </div>
+
+          <div class="panel-section">
+            <label class="section-label">Source Time Range <span class="hint">Optional</span></label>
+            <div class="grid-2">
+              <div class="field">
+                <label for="rangeStart">From (mm:ss or s)</label>
+                <input id="rangeStart" type="text" placeholder="0:00" />
+              </div>
+              <div class="field">
+                <label for="rangeEnd">To (mm:ss or s)</label>
+                <input id="rangeEnd" type="text" placeholder="End" />
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-footer-sticky">
+            <button id="btnGenerateClips" class="btn btn-primary btn-block" disabled>
+              Auto-Generate Clips
+            </button>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="tab-size">
+          <div class="panel-section">
+            <label class="section-label">Frame Size / Aspect Ratio</label>
+            <div class="aspect-grid" id="aspectGrid">
+              <button class="aspect-card active" data-aspect="original">
+                <span class="ar-box ar-orig"></span>
+                <span class="ar-name">Original</span>
+                <span class="ar-dim">Keep source</span>
+              </button>
+              <button class="aspect-card" data-aspect="9:16">
+                <span class="ar-box ar-9-16"></span>
+                <span class="ar-name">9:16</span>
+                <span class="ar-dim">Shorts / TikTok</span>
+              </button>
+              <button class="aspect-card" data-aspect="1:1">
+                <span class="ar-box ar-1-1"></span>
+                <span class="ar-name">1:1</span>
+                <span class="ar-dim">Square</span>
+              </button>
+              <button class="aspect-card" data-aspect="4:5">
+                <span class="ar-box ar-4-5"></span>
+                <span class="ar-name">4:5</span>
+                <span class="ar-dim">Portrait Feed</span>
+              </button>
+              <button class="aspect-card" data-aspect="16:9">
+                <span class="ar-box ar-16-9"></span>
+                <span class="ar-name">16:9</span>
+                <span class="ar-dim">Landscape</span>
+              </button>
+              <button class="aspect-card" data-aspect="custom">
+                <span class="ar-box ar-custom">W×H</span>
+                <span class="ar-name">Custom</span>
+                <span class="ar-dim">Any pixels</span>
+              </button>
+            </div>
+
+            <div class="grid-2 mt-8 hidden" id="customDimsRow">
+              <div class="field">
+                <label for="customWidth">Width (px)</label>
+                <input id="customWidth" type="number" min="128" max="3840" step="2" value="1080" />
+              </div>
+              <div class="field">
+                <label for="customHeight">Height (px)</label>
+                <input id="customHeight" type="number" min="128" max="3840" step="2" value="1920" />
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-section hidden" id="framingSection">
+            <label class="section-label">Framing Mode</label>
+            <div class="preset-row" id="fitModeRow">
+              <button class="chip active" data-fit="crop">Crop &amp; Fill</button>
+              <button class="chip" data-fit="blur">Blur Background</button>
+              <button class="chip" data-fit="fit">Fit (Black Bars)</button>
+            </div>
+
+            <div id="panSliders" class="mt-8">
+              <div class="slider-field">
+                <div class="slider-top">
+                  <label for="panX">Horizontal Crop Pan</label>
+                  <span id="panXVal">Center (50%)</span>
+                </div>
+                <input id="panX" type="range" min="0" max="1" step="0.01" value="0.5" />
+              </div>
+              <div class="slider-field mt-6">
+                <div class="slider-top">
+                  <label for="panY">Vertical Crop Pan</label>
+                  <span id="panYVal">Center (50%)</span>
+                </div>
+                <input id="panY" type="range" min="0" max="1" step="0.01" value="0.5" />
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <label class="section-label">Output Resolution &amp; Quality</label>
+            <div class="grid-2">
+              <div class="field">
+                <label for="exportResolution">Resolution</label>
+                <select id="exportResolution">
+                  <option value="source" selected>Source / 1080p</option>
+                  <option value="1080p">1080p Full HD</option>
+                  <option value="720p">720p HD</option>
+                  <option value="480p">480p Compact</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="exportQuality">Encoding</label>
+                <select id="exportQuality">
+                  <option value="balanced" selected>Balanced (Fast MP4)</option>
+                  <option value="high">High Quality (CRF 18)</option>
+                  <option value="compact">Compact Size (CRF 27)</option>
+                  <option value="copy">Instant Copy (No crop)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <label class="section-label">Max File Size Cap <span class="hint">Discord / Upload limits</span></label>
+            <div class="preset-row" id="sizeCapPresets">
+              <button class="chip active" data-mb="0">No Limit</button>
+              <button class="chip" data-mb="8">8 MB</button>
+              <button class="chip" data-mb="25">25 MB</button>
+              <button class="chip" data-mb="50">50 MB</button>
+              <button class="chip" data-mb="custom">Custom</button>
+            </div>
+            <div class="field mt-8 hidden" id="customSizeRow">
+              <label for="targetSizeMB">Target Max Size per Clip (MB)</label>
+              <input id="targetSizeMB" type="number" min="1" max="2000" value="15" />
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <label class="section-label">Polish Options</label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="normalizeAudio" />
+              <span>Normalize audio loudness (-16 LUFS)</span>
+            </label>
+            <label class="checkbox-row mt-6">
+              <input type="checkbox" id="fadeEffects" />
+              <span>Smooth 0.35s fade in &amp; fade out</span>
+            </label>
+            <label class="checkbox-row mt-6" id="subtitlesRow">
+              <input type="checkbox" id="burnSubtitles" />
+              <span id="burnSubtitlesLabel">Burn captions into exported clips (configure in Captions tab)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="tab-captions">
+          <div class="panel-section">
+            <label class="checkbox-row cap-master-toggle">
+              <input type="checkbox" id="capEnableBurn" />
+              <span><b>Burn captions into exported clips</b></span>
+            </label>
+            <div class="cap-source-actions mt-8">
+              <button id="btnTranscribeClips" class="btn btn-sm btn-primary" disabled title="Transcribe selected clips directly from audio (uncensored)">Auto-Transcribe Clips</button>
+              <button id="btnImportCaptions" class="btn btn-sm btn-secondary" disabled>Import .SRT</button>
+              <button id="btnExportSrt" class="btn btn-sm btn-ghost" disabled>Save</button>
+              <button id="btnClearCaptions" class="btn btn-sm btn-ghost" disabled>Clear</button>
+            </div>
+            <div class="cap-fetch-row mt-8" id="capFetchRow">
+              <select id="capFetchLang" title="Caption language">
+                <option value="en" selected>English (en)</option>
+                <option value="es">Spanish (es)</option>
+                <option value="fr">French (fr)</option>
+                <option value="de">German (de)</option>
+                <option value="pt">Portuguese (pt)</option>
+                <option value="ja">Japanese (ja)</option>
+                <option value="ko">Korean (ko)</option>
+              </select>
+              <button id="btnFetchUrlCaptions" class="btn btn-sm btn-accent" disabled>Fetch Captions from Link</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <label class="section-label">Caption Style Preset</label>
+            <div class="preset-row" id="capPresetRow">
+              <button class="chip active" data-preset="shorts">Bold Shorts</button>
+              <button class="chip" data-preset="yellow">Yellow Pop</button>
+              <button class="chip" data-preset="boxed">Boxed Clean</button>
+              <button class="chip" data-preset="karaoke">Karaoke</button>
+              <button class="chip" data-preset="minimal">Minimal</button>
+            </div>
+
+            <div class="grid-2 mt-8">
+              <div class="field">
+                <label for="capFontFamily">Font</label>
+                <select id="capFontFamily">
+                  <option value="Impact" selected>Impact (Bold)</option>
+                  <option value="Arial">Arial</option>
+                  <option value="Segoe UI">Segoe UI</option>
+                  <option value="Trebuchet MS">Trebuchet MS</option>
+                  <option value="Verdana">Verdana</option>
+                  <option value="Consolas">Consolas</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="capPosition">Position</label>
+                <select id="capPosition">
+                  <option value="lower" selected>Lower-Third (Shorts)</option>
+                  <option value="bottom">Bottom</option>
+                  <option value="center">Center</option>
+                  <option value="top">Top</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2 mt-8">
+              <div class="field">
+                <label for="capMaxWords">Words per Line</label>
+                <select id="capMaxWords">
+                  <option value="0">Original lines</option>
+                  <option value="3" selected>3 words (Shorts)</option>
+                  <option value="4">4 words (Punchy)</option>
+                  <option value="6">6 words (Standard)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Colors</label>
+                <div class="color-row">
+                  <label class="color-pick" title="Text color">
+                    <input type="color" id="capTextColor" value="#ffffff" />
+                    <span>Text</span>
+                  </label>
+                  <label class="color-pick" title="Karaoke highlight color">
+                    <input type="color" id="capHighlightColor" value="#facc15" />
+                    <span>Pop</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="slider-field mt-8">
+              <div class="slider-top">
+                <label for="capFontSize">Text Size</label>
+                <span id="capFontSizeVal">56 px</span>
+              </div>
+              <input id="capFontSize" type="range" min="28" max="96" step="2" value="56" />
+            </div>
+
+            <div class="grid-2 mt-8">
+              <label class="checkbox-row">
+                <input type="checkbox" id="capUppercase" checked />
+                <span>ALL CAPS</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="capBoxBg" />
+                <span>Dark Box BG</span>
+              </label>
+            </div>
+            <label class="checkbox-row mt-6" title="Leave unchecked to keep all swear words uncensored">
+              <input type="checkbox" id="capCoverSwears" />
+              <span>Cover swear words (f***) — optional</span>
+            </label>
+          </div>
+
+          <div class="cap-censor-banner hidden" id="capCensorBanner">
+            <div class="cap-censor-text" id="capCensorText">
+              YouTube's auto-captions masked 0 word(s) as <code>[ __ ]</code> on YouTube's servers. Click below to jump to them and restore the real words.
+            </div>
+            <div class="cap-censor-actions">
+              <button id="btnUncensorFromAudio" class="btn btn-sm btn-primary">Uncensor from Audio</button>
+              <button id="btnFilterCensored" class="btn btn-sm btn-secondary">Show [ __ ] Only</button>
+            </div>
+          </div>
+
+          <div class="cap-editor-header">
+            <label class="checkbox-row">
+              <input type="checkbox" id="capFilterClip" checked />
+              <span id="capFilterLabel">In selected clip</span>
+            </label>
+            <button id="btnAddCaption" class="btn btn-sm btn-primary" disabled>+ Add at Playhead</button>
+          </div>
+
+          <div class="captions-list" id="captionsList">
+            <div class="empty-list">No captions yet. Click <b>+ Add at Playhead</b>, <b>Import .SRT / .VTT</b>, or <b>Fetch Captions from Link</b>.</div>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="tab-export">
+          <div class="title-tools-box">
+            <div class="title-tools-row">
+              <select id="autoTitleStyle" title="Highlight title format">
+                <option value="quote" selected>Title: Spoken Quote + Video</option>
+                <option value="part">Title: Video Name + Part #</option>
+                <option value="timestamp">Title: Timestamp Highlight</option>
+                <option value="custom">Title: Custom Template</option>
+              </select>
+              <button id="btnAutoTitleAll" class="btn btn-sm btn-secondary" disabled>Auto-Title All</button>
+            </div>
+            <input
+              id="customTitleTemplate"
+              class="mt-6 hidden"
+              type="text"
+              placeholder="{quote} | {title} (Part {n})"
+              value="{title} — Part {n} ({time})"
+            />
+            <div class="title-tools-row mt-6">
+              <label for="titleBannerMode" class="hint" style="white-space:nowrap">On-Video Title:</label>
+              <select id="titleBannerMode">
+                <option value="off" selected>Off</option>
+                <option value="intro">Show Top Banner (First 4.5s)</option>
+                <option value="full">Show Top Banner (Full Clip)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="panel-section selected-editor hidden" id="selectedClipEditor">
+            <div class="editor-head">
+              <span class="section-label" style="margin:0">Edit Highlight</span>
+              <button id="btnPreviewClip" class="btn btn-sm btn-accent">▶ Preview</button>
+            </div>
+            <div class="field mt-6">
+              <label for="editClipName">Highlight Title</label>
+              <input id="editClipName" type="text" placeholder="Enter highlight title..." />
+            </div>
+            <div class="grid-2 mt-6">
+              <div class="field">
+                <label for="editClipTags">Hashtags / Tags</label>
+                <input id="editClipTags" type="text" placeholder="#shorts #highlights" />
+              </div>
+              <div class="field">
+                <label for="editClipHook">Banner Text <span class="hint">(optional)</span></label>
+                <input id="editClipHook" type="text" placeholder="Uses title if blank" />
+              </div>
+            </div>
+            <div class="field mt-6">
+              <label for="editClipDesc">Description <span class="hint">for YouTube / Discord / Posts</span></label>
+              <textarea id="editClipDesc" rows="2" placeholder="Optional caption or description..."></textarea>
+            </div>
+            <div class="grid-3 mt-6">
+              <div class="field">
+                <label for="editClipStart">Start (s)</label>
+                <input id="editClipStart" type="number" step="0.1" min="0" />
+              </div>
+              <div class="field">
+                <label for="editClipEnd">End (s)</label>
+                <input id="editClipEnd" type="number" step="0.1" min="0" />
+              </div>
+              <div class="field">
+                <label>Length</label>
+                <div id="editClipLen" class="readonly-val">45.0s</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="clips-list-header">
+            <label class="checkbox-row">
+              <input type="checkbox" id="chkSelectAll" checked />
+              <span id="selectedCountLabel">0 clips selected</span>
+            </label>
+            <div style="display:flex;gap:4px">
+              <button id="btnApplyMetaAll" class="btn btn-sm btn-ghost" title="Copy selected clip's tags & description to all clips" disabled>Apply Tags All</button>
+              <button id="btnAddClipSidebar" class="btn btn-sm btn-ghost" disabled>+ Add</button>
+            </div>
+          </div>
+
+          <div class="clips-list" id="clipsList">
+            <div class="empty-list">No clips yet. Click <b>Auto-Generate Clips</b> or <b>+ Add Clip</b> on the timeline.</div>
+          </div>
+
+          <div class="export-footer">
+            <div class="folder-row">
+              <input id="outputDirInput" type="text" readonly title="Output folder" />
+              <button id="btnBrowseOutput" class="btn btn-sm btn-secondary">Browse</button>
+              <button id="btnOpenOutput" class="btn btn-sm btn-ghost" title="Open output folder">Open</button>
+            </div>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="chkAutoPublishExport" />
+              <span>Auto-publish right after export</span>
+            </label>
+
+            <div id="exportProgressWrap" class="export-progress hidden">
+              <div class="export-prog-top">
+                <span id="exportStatusText">Exporting...</span>
+                <span id="exportPctText">0%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="exportBar" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="export-actions">
+              <button id="btnExportClips" class="btn btn-primary btn-block" disabled>
+                Export Selected Clips
+              </button>
+              <button id="btnCancelExport" class="btn btn-danger btn-block hidden">
+                Cancel Export
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="tab-publish">
+          <div class="panel-section">
+            <label class="checkbox-row cap-master-toggle">
+              <input type="checkbox" id="pubAutoAfterExport" />
+              <span><b>Auto-publish clips immediately after export</b></span>
+            </label>
+          </div>
+
+          <div class="panel-section">
+            <div class="pub-card-head">
+              <label class="checkbox-row">
+                <input type="checkbox" id="pubYtEnabled" />
+                <span><b>YouTube / Shorts</b></span>
+              </label>
+              <span id="pubYtStatus" class="pill pill-warn">Not Connected</span>
+            </div>
+
+            <div class="grid-2 mt-8">
+              <div class="field">
+                <label for="pubYtClientId">Google OAuth Client ID</label>
+                <input id="pubYtClientId" type="text" placeholder="xxxx.apps.googleusercontent.com" />
+              </div>
+              <div class="field">
+                <label for="pubYtClientSecret">Client Secret</label>
+                <input id="pubYtClientSecret" type="password" placeholder="GOCSPX-..." />
+              </div>
+            </div>
+
+            <div class="pub-btn-row mt-8">
+              <button id="btnYtConnect" class="btn btn-sm btn-primary">Connect YouTube</button>
+              <button id="btnYtDisconnect" class="btn btn-sm btn-ghost hidden">Disconnect</button>
+            </div>
+
+            <details class="setup-help mt-8">
+              <summary>How to get free YouTube upload keys (2-min one-time setup)</summary>
+              <ol>
+                <li>Open Google Cloud Console → create a project → enable <b>YouTube Data API v3</b>.</li>
+                <li>Go to <b>APIs &amp; Services → Credentials → Create Credentials → OAuth client ID</b> (type: <b>Desktop app</b>).</li>
+                <li>Add yourself as a Test User under OAuth Consent Screen, paste the Client ID &amp; Secret above, and click <b>Connect YouTube</b>.</li>
+              </ol>
+              <div class="hint mt-6">Redirect URI: <code id="oauthRedirectText">http://127.0.0.1:48921/oauth2callback</code></div>
+            </details>
+
+            <div class="grid-2 mt-8">
+              <div class="field">
+                <label for="pubYtPrivacy">Visibility</label>
+                <select id="pubYtPrivacy">
+                  <option value="private" selected>Private (Safe)</option>
+                  <option value="unlisted">Unlisted</option>
+                  <option value="public">Public</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="pubYtCategory">Category</label>
+                <select id="pubYtCategory">
+                  <option value="22" selected>People &amp; Blogs</option>
+                  <option value="20">Gaming</option>
+                  <option value="24">Entertainment</option>
+                  <option value="23">Comedy</option>
+                  <option value="10">Music</option>
+                  <option value="27">Education</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field mt-8">
+              <label for="pubYtSchedule">Schedule Publish Time <span class="hint">(optional)</span></label>
+              <input id="pubYtSchedule" type="datetime-local" />
+            </div>
+
+            <label class="checkbox-row mt-8">
+              <input type="checkbox" id="pubYtShortsTag" checked />
+              <span>Auto-add #Shorts to clips ≤ 60s</span>
+            </label>
+          </div>
+
+          <div class="panel-section">
+            <div class="pub-card-head">
+              <label class="checkbox-row">
+                <input type="checkbox" id="pubDiscordEnabled" />
+                <span><b>Discord Webhook</b></span>
+              </label>
+              <span class="hint">Instant, no OAuth</span>
+            </div>
+            <div class="field mt-8">
+              <label for="pubDiscordUrl">Channel Webhook URL</label>
+              <input id="pubDiscordUrl" type="text" placeholder="https://discord.com/api/webhooks/..." />
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="pub-card-head">
+              <label class="checkbox-row">
+                <input type="checkbox" id="pubWebhookEnabled" />
+                <span><b>Custom Webhook</b></span>
+              </label>
+              <span class="hint">TikTok / Reels via n8n / Make</span>
+            </div>
+            <div class="field mt-8">
+              <label for="pubWebhookUrl">POST Endpoint URL</label>
+              <input id="pubWebhookUrl" type="text" placeholder="https://your-n8n-or-make-webhook..." />
+            </div>
+            <div class="field mt-6">
+              <label for="pubWebhookAuth">Authorization Header <span class="hint">(optional)</span></label>
+              <input id="pubWebhookAuth" type="password" placeholder="Bearer ..." />
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <label class="section-label">Quick Manual Post <span class="hint">Copies title &amp; opens uploader</span></label>
+            <div class="pub-btn-row">
+              <button id="btnQuickTikTok" class="btn btn-sm btn-secondary">TikTok</button>
+              <button id="btnQuickInstagram" class="btn btn-sm btn-secondary">Instagram</button>
+              <button id="btnQuickYtStudio" class="btn btn-sm btn-secondary">YT Studio</button>
+            </div>
+          </div>
+
+          <div class="panel-footer-sticky">
+            <div id="publishProgressWrap" class="export-progress hidden" style="margin-bottom:8px">
+              <div class="export-prog-top">
+                <span id="publishStatusText">Publishing...</span>
+                <span id="publishPctText">0%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="publishBar" style="width: 0%"></div>
+              </div>
+            </div>
+            <button id="btnSavePublishCfg" class="btn btn-secondary btn-block" style="margin-bottom:6px">
+              Save Publish Settings
+            </button>
+            <button id="btnPublishNow" class="btn btn-primary btn-block">
+              Publish Exported Clips Now
+            </button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <div id="toastContainer" class="toast-container"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
